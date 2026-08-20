@@ -1,0 +1,5 @@
+httpx>=0.27
+
+# Optional -- only for the LLM chat entrypoint (`adk web` / `adk run`),
+# which also needs a GOOGLE_API_KEY environment variable:
+# google-adk>=2.0
