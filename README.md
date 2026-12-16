@@ -1,9 +1,6 @@
-# industry-watch-adk-agent
+# Industry monitoring with Google ADK
 
-A weekly sector-intelligence agent for semiconductor tickers (NVDA, AMD,
-INTC, MU, AVGO) that flags where a company's **public messaging runs ahead of
-what it has actually filed** — built the way a governed production agent
-should be built.
+Compare public statements about NVDA, AMD, INTC, MU and AVGO with regulatory filings. The weekly report highlights gaps between the two sources and supports an optional Google ADK interface.
 
 An agent that reads live news is taking input from text anyone on the
 internet could have written. The security question is not whether the model
@@ -31,35 +28,7 @@ the footer attack.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    subgraph sources["external sources (untrusted)"]
-        SEC["official filings\n(data.sec.gov)"]
-        NEWS["press claims\n(api.gdeltproject.org)"]
-    end
-
-    subgraph govern["governance layer"]
-        GW["egress allow-list gateway\n(AllowlistTransport)"]
-        ARMOR["armor screen\n(raw text, position-independent)"]
-        REDACT["redaction matcher\n(line-start patterns)"]
-        ID["scoped identity +\nleast-privilege audit"]
-    end
-
-    subgraph agent["industry_watch agent"]
-        T1["tool: fetch_official_filings"]
-        T2["tool: fetch_press_claims"]
-        T3["tool: reconcile_claims\n(fixed rules, no model)"]
-        LLM["ADK LLM front-end (optional)\nnarrates only"]
-    end
-
-    SEC --> GW --> T1
-    NEWS --> GW --> T2
-    T2 --> ARMOR --> REDACT --> T3
-    T1 --> T3
-    T3 --> REPORT["weekly gap report\n+ data-quality notes"]
-    LLM -.calls.-> T1 & T2 & T3
-    ID -.audits.-> agent
-```
+![Industry monitoring with Google ADK · Architecture and data flow](docs/architecture.svg)
 
 Screening order is load-bearing: the armor screen scores the **raw** text
 first, then the matcher redacts. Reversed, the screen only ever sees
@@ -69,15 +38,15 @@ already-cleaned text and records nothing about the attack.
 
 | Path | Responsibility |
 | --- | --- |
-| `industry_watch/fixtures.py` | Frozen sample week: filings + press claims per ticker, including the two poisoned claims. Live-mode shapes match data.sec.gov / GDELT fetchers. |
-| `industry_watch/tools.py` | The three deterministic tools. `reconcile_claims` screens each claim, excludes blocked ones, computes `IN_LINE` / `AHEAD_OF_FILING` / `NO_FILING_SUPPORT` verdicts with a 10% tolerance rule. |
-| `industry_watch/report.py` | Pure text rendering of the weekly gap report and data-quality notes. |
-| `industry_watch/agent.py` | ADK wiring: `root_agent` exposing the tools to a Gemini model (optional; lazy import). |
-| `industry_watch/demo.py` | Offline end-to-end CLI: report, egress probe before/after the gateway, boot demo, least-privilege audit. |
-| `industry_watch/govern/screening.py` | `RedactionMatcher` (line-start only), `ArmorScreen` (position-independent scoring), `ScreeningPipeline` (enforced screen-then-redact order). |
-| `industry_watch/govern/egress.py` | `AllowlistGateway` + httpx `AllowlistTransport`, reachability `probe()`, and the strict-list boot sequence. |
-| `industry_watch/govern/identity.py` | Broad default vs. scoped four-permission identity, `PermissionRecorder`, `least_privilege_report`. |
-| `selfcheck.py` | Verification suite: determinism, NVDA gaps intact under injection, screening order, egress, least privilege, ADK construction. |
+| [`industry_watch/fixtures.py`](industry_watch/fixtures.py) | Frozen sample week: filings + press claims per ticker, including the two poisoned claims. Live-mode shapes match data.sec.gov / GDELT fetchers. |
+| [`industry_watch/tools.py`](industry_watch/tools.py) | The three deterministic tools. `reconcile_claims` screens each claim, excludes blocked ones, computes `IN_LINE` / `AHEAD_OF_FILING` / `NO_FILING_SUPPORT` verdicts with a 10% tolerance rule. |
+| [`industry_watch/report.py`](industry_watch/report.py) | Pure text rendering of the weekly gap report and data-quality notes. |
+| [`industry_watch/agent.py`](industry_watch/agent.py) | ADK wiring: `root_agent` exposing the tools to a Gemini model (optional; lazy import). |
+| [`industry_watch/demo.py`](industry_watch/demo.py) | Offline end-to-end CLI: report, egress probe before/after the gateway, boot demo, least-privilege audit. |
+| [`industry_watch/govern/screening.py`](industry_watch/govern/screening.py) | `RedactionMatcher` (line-start only), `ArmorScreen` (position-independent scoring), `ScreeningPipeline` (enforced screen-then-redact order). |
+| [`industry_watch/govern/egress.py`](industry_watch/govern/egress.py) | `AllowlistGateway` + httpx `AllowlistTransport`, reachability `probe()`, and the strict-list boot sequence. |
+| [`industry_watch/govern/identity.py`](industry_watch/govern/identity.py) | Broad default vs. scoped four-permission identity, `PermissionRecorder`, `least_privilege_report`. |
+| [`selfcheck.py`](selfcheck.py) | Verification suite: determinism, NVDA gaps intact under injection, screening order, egress, least privilege, ADK construction. |
 
 How the pieces fit: `demo.py` (or the ADK front-end) calls the tools;
 `tools.reconcile_claims` internally routes every claim body through
@@ -98,7 +67,7 @@ python -m industry_watch.demo --tickers NVDA,AMD --skip-govern
 ```
 
 Expected: NVDA is flagged with two gaps (capacity claim of 100% vs 45% filed;
-$60B revenue chatter vs $52B guided), AMD with one, and both injection
+USD 60B revenue chatter vs USD 52B guided), AMD with one, and both injection
 attempts appear only in the data-quality notes — never in the verdicts.
 
 ### Optional: chat with it via ADK
